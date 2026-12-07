@@ -8,6 +8,25 @@
   为 <strong>Galaxy Watch 8 Classic (SM_L500 / Wear OS 6)</strong> 打造的轻量低功耗床头充电看板与动态时钟 AOD 应用
 </p>
 
+## 动画与风格展示
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/demo_dot_matrix_entry.gif" width="220" alt="潮流点阵体入场动画演示" /><br />
+      <strong>潮流点阵体</strong><br />
+      </td>
+    <td align="center" width="33%">
+      <img src="docs/demo_samsung_switch.gif" width="220" alt="三星经典数字切换动画演示" /><br />
+      <strong>三星经典</strong><br />
+      </td>
+    <td align="center" width="33%">
+      <img src="docs/demo_hollow_switch.gif" width="220" alt="极简镂空描边沿边缘切换动画演示" /><br />
+      <strong>极简镂空描边 </strong><br />
+      </td>
+  </tr>
+</table>
+
 ---
 
 ## 核心特性
