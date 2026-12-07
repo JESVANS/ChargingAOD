@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="216" height="216">
+  <defs>
+    <linearGradient id="bgGrad" x1="14%" y1="10%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#050811" />
+      <stop offset="52%" stop-color="#0C1E35" />
+      <stop offset="100%" stop-color="#1A1333" />
+    </linearGradient>
+    <radialGradient id="glowGrad" cx="50%" cy="44%" r="40%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0C1E35" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="arcGrad" x1="54%" y1="26%" x2="28%" y2="70%">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="52%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#FB7185" />
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#5EEAD4" />
+    </linearGradient>
+  </defs>
+
+  <circle cx="54" cy="54" r="50" fill="url(#bgGrad)" stroke="#1E293B" stroke-width="1.5" />
+  <circle cx="54" cy="54" r="42" fill="url(#glowGrad)" />
+
+  <!-- Outer dial track -->
+  <circle cx="54" cy="54" r="25" fill="none" stroke="#1D314A" stroke-width="4.4" />
+
+  <!-- Cardinal watch dial markers -->
+  <g fill="#BAE6FD" fill-opacity="0.45">
+    <circle cx="54" cy="36.2" r="1.1" />
+    <circle cx="71.8" cy="54" r="1.1" />
+    <circle cx="54" cy="71.8" r="1.1" />
+    <circle cx="36.2" cy="54" r="1.1" />
+  </g>
+
+  <!-- 290-degree charging ring arc -->
+  <path
+    d="M 54,29 A 25,25 0 1,1 30.51,45.45"
+    fill="none"
+    stroke="url(#arcGrad)"
+    stroke-width="4.6"
+    stroke-linecap="round"
+  />
+
+  <!-- Leading spark dot -->
+  <circle cx="30.51" cy="45.45" r="3.6" fill="#FDE047" fill-opacity="0.32" />
+  <circle cx="30.51" cy="45.45" r="1.7" fill="#FFFFFF" />
+
+  <!-- Central energy charging bolt -->
+  <path
+    d="M 56.8,40.8 L 44.8,55.4 L 52.6,55.4 L 49.8,67.2 L 63.2,51.6 L 55.0,51.6 Z"
+    fill="url(#boltGrad)"
+  />
+</svg>

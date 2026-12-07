@@ -1,0 +1,72 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Dark inner circular watch track -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,29 A25,25 0 1,1 53.99,29 Z"
+        android:strokeColor="#FF1D314A"
+        android:strokeWidth="4.4" />
+
+    <!-- Subtle cardinal watch-dial hour dots -->
+    <path
+        android:fillColor="#66BAE6FD"
+        android:pathData="M54,36.2 m-1.1,0 a1.1,1.1 0,1 1,2.2 0 a1.1,1.1 0,1 1,-2.2 0 M71.8,54 m-1.1,0 a1.1,1.1 0,1 1,2.2 0 a1.1,1.1 0,1 1,-2.2 0 M54,71.8 m-1.1,0 a1.1,1.1 0,1 1,2.2 0 a1.1,1.1 0,1 1,-2.2 0 M36.2,54 m-1.1,0 a1.1,1.1 0,1 1,2.2 0 a1.1,1.1 0,1 1,-2.2 0" />
+
+    <!-- Sweeping 290-degree charging progress arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,29 A25,25 0 1,1 30.51,45.45"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="30"
+                android:endY="76"
+                android:startX="58"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#FF34D399"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF38BDF8"
+                    android:offset="0.52" />
+                <item
+                    android:color="#FFFB7185"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Leading spark glow & crisp core dot at arc head -->
+    <path
+        android:fillColor="#4DFDE047"
+        android:pathData="M30.51,45.45 m-3.6,0 a3.6,3.6 0,1 1,7.2 0 a3.6,3.6 0,1 1,-7.2 0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30.51,45.45 m-1.7,0 a1.7,1.7 0,1 1,3.4 0 a1.7,1.7 0,1 1,-3.4 0" />
+
+    <!-- Central energy charging bolt -->
+    <path android:pathData="M56.8,40.8 L44.8,55.4 L52.6,55.4 L49.8,67.2 L63.2,51.6 L55.0,51.6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="67.2"
+                android:startX="54"
+                android:startY="40.8"
+                android:type="linear">
+                <item
+                    android:color="#FFFDE047"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF5EEAD4"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

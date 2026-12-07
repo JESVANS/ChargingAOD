@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">每日充电看板</string>
+    <string name="channel_monitor_name">充电监听服务</string>
+    <string name="channel_monitor_desc">后台静默监听手表充电状态</string>
+</resources>
