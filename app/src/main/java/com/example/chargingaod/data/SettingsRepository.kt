@@ -7,6 +7,8 @@ import com.example.chargingaod.model.BoardSettings
 import com.example.chargingaod.model.ClockStyle
 import com.example.chargingaod.model.ColorTheme
 import com.example.chargingaod.model.PresetCity
+import com.example.chargingaod.model.RingIndicatorStyle
+import com.example.chargingaod.model.RingSecondStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,8 @@ object SettingsRepository {
     private const val PREFS_NAME = "charging_aod_prefs"
     private const val KEY_CLOCK_STYLE = "clock_style"
     private const val KEY_COLOR_THEME = "color_theme"
+    private const val KEY_RING_SECOND_STYLE = "ring_second_style"
+    private const val KEY_RING_INDICATOR_STYLE = "ring_indicator_style"
     private const val KEY_BURN_IN = "burn_in_protection"
     private const val KEY_USE_24H = "use_24_hour"
     private const val KEY_AUTO_LAUNCH = "auto_launch_on_charge"
@@ -41,6 +45,14 @@ object SettingsRepository {
             _settings.value = BoardSettings(
                 clockStyle = parseEnum(prefs.getString(KEY_CLOCK_STYLE, null), ClockStyle.SAMSUNG_BOLD),
                 colorTheme = parseEnum(prefs.getString(KEY_COLOR_THEME, null), ColorTheme.DYNAMIC_ATMOSPHERE),
+                ringSecondStyle = parseEnum(
+                    prefs.getString(KEY_RING_SECOND_STYLE, null),
+                    RingSecondStyle.TICKING,
+                ),
+                ringIndicatorStyle = parseEnum(
+                    prefs.getString(KEY_RING_INDICATOR_STYLE, null),
+                    RingIndicatorStyle.DOT,
+                ),
                 burnInProtection = prefs.getBoolean(KEY_BURN_IN, true),
                 use24Hour = prefs.getBoolean(KEY_USE_24H, true),
                 autoLaunchOnCharge = prefs.getBoolean(KEY_AUTO_LAUNCH, true),
@@ -63,6 +75,8 @@ object SettingsRepository {
         prefs(context).edit()
             .putString(KEY_CLOCK_STYLE, updated.clockStyle.name)
             .putString(KEY_COLOR_THEME, updated.colorTheme.name)
+            .putString(KEY_RING_SECOND_STYLE, updated.ringSecondStyle.name)
+            .putString(KEY_RING_INDICATOR_STYLE, updated.ringIndicatorStyle.name)
             .putBoolean(KEY_BURN_IN, updated.burnInProtection)
             .putBoolean(KEY_USE_24H, updated.use24Hour)
             .putBoolean(KEY_AUTO_LAUNCH, updated.autoLaunchOnCharge)

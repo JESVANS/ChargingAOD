@@ -22,6 +22,22 @@ enum class ColorTheme(
     PURE_MONO("极简纯白", "高对比纯黑白风格"),
 }
 
+enum class RingSecondStyle(
+    val displayName: String,
+    val description: String,
+) {
+    TICKING("逐秒跳动", "每秒精准跳格 · 更低功耗"),
+    SWEEP("连续扫秒", "丝滑连续匀速转动"),
+}
+
+enum class RingIndicatorStyle(
+    val displayName: String,
+    val description: String,
+) {
+    DOT("点状", "精致圆点标记秒针起点"),
+    POINTER("指针", "半截指南针指针 · 醒目亮点"),
+}
+
 enum class TimeOfDayPeriod(
     val displayName: String,
 ) {
@@ -140,6 +156,8 @@ enum class AtmospherePreviewMode(
 data class BoardSettings(
     val clockStyle: ClockStyle = ClockStyle.SAMSUNG_BOLD,
     val colorTheme: ColorTheme = ColorTheme.DYNAMIC_ATMOSPHERE,
+    val ringSecondStyle: RingSecondStyle = RingSecondStyle.TICKING,
+    val ringIndicatorStyle: RingIndicatorStyle = RingIndicatorStyle.DOT,
     val burnInProtection: Boolean = true,
     val use24Hour: Boolean = true,
     val autoLaunchOnCharge: Boolean = true,

@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -46,11 +47,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +72,8 @@ import com.example.chargingaod.model.BatteryInfo
 import com.example.chargingaod.model.BoardSettings
 import com.example.chargingaod.model.ClockStyle
 import com.example.chargingaod.model.ColorTheme
+import com.example.chargingaod.model.RingIndicatorStyle
+import com.example.chargingaod.model.RingSecondStyle
 import com.example.chargingaod.model.TimeOfDayPeriod
 import com.example.chargingaod.model.WeatherCondition
 import com.example.chargingaod.model.WeatherInfo
@@ -91,9 +98,10 @@ object BoardMotionConfig {
     // 全局动画倍速（1.0f 为原速，0.3f 为 0.3 倍慢速，调大加快、调小放慢）
     const val ANIMATION_SPEED = 0.3f
 
-    // 帧率控制（入场 60fps -> 动态背景 24fps -> 纯脉冲环 12fps -> 静态 0fps）
+    // 帧率控制（入场 60fps -> 动态背景 24fps -> 连续扫秒 20fps / 跳秒脉冲 12fps -> 静态跳秒 1fps -> 后台 0fps）
     const val ENTRY_TARGET_FPS = 60
     const val IDLE_BACKGROUND_FPS = 24
+    const val IDLE_SECOND_HAND_FPS = 20
     const val IDLE_PULSE_ONLY_FPS = 12
 
     fun scaledMs(baseMs: Int): Int =
@@ -104,6 +112,8 @@ object BoardMotionConfig {
     const val RING_TRACK_DURATION_MS = 320
     const val RING_SWEEP_DELAY_MS = 80
     const val RING_SWEEP_DURATION_MS = 780
+    const val RING_ENTRY_SECOND_LEAD_MS = 3000L
+    const val RING_TICK_DURATION_MS = 220
 
     // 2. 中心冒号先现 -> 时/分向左右两边弹出
     const val COLON_DELAY_MS = 90
@@ -163,6 +173,7 @@ fun ChargingBoardContent(
     isPreviewMode: Boolean = false,
     isBoardActive: Boolean = true,
     playEntryAnimation: Boolean = !isMiniPreview,
+    animateMiniRingSeconds: Boolean = false,
     onTapOverride: (() -> Unit)? = null,
     onOpenSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -369,6 +380,32 @@ fun ChargingBoardContent(
         label = "burnInY",
     )
 
+    val isInspectionMode = LocalInspectionMode.current
+    val entryStartWallMs = remember(enterAnimationKey, playEntryAnimation) {
+        if (isInspectionMode && !playEntryAnimation) {
+            now.toInstant().toEpochMilli()
+        } else {
+            System.currentTimeMillis()
+        }
+    }
+    val ringEntryAnchorWallMs = remember(entryStartWallMs, playEntryAnimation) {
+        if (playEntryAnimation) {
+            entryStartWallMs + BoardMotionConfig.RING_ENTRY_SECOND_LEAD_MS
+        } else {
+            entryStartWallMs
+        }
+    }
+    val firstLiveTickWallMs = remember(ringEntryAnchorWallMs) {
+        (Math.floorDiv(ringEntryAnchorWallMs, 1000L) + 1L) * 1000L
+    }
+    val currentFirstLiveTickWallMs by rememberUpdatedState(firstLiveTickWallMs)
+    val currentPlayEntryAnimation by rememberUpdatedState(playEntryAnimation)
+    val liveWallMsState = remember(enterAnimationKey, playEntryAnimation) {
+        mutableLongStateOf(entryStartWallMs)
+    }
+    val activeLiveWallMsState by rememberUpdatedState(liveWallMsState)
+    val miniPreviewNowMs = if (isMiniPreview) now.toInstant().toEpochMilli() else 0L
+
     val ringPulseState = remember { mutableFloatStateOf(1.0f) }
     val ambientPhaseState = remember { mutableFloatStateOf(0.35f) }
     val isEntryRunning by rememberUpdatedState(
@@ -379,8 +416,11 @@ fun ChargingBoardContent(
         effectiveWeather.condition != WeatherCondition.CLEAR || timeOfDay == TimeOfDayPeriod.NIGHT,
     )
 
-    if (!isMiniPreview && isBoardActive) {
-        LaunchedEffect(isMiniPreview, isBoardActive) {
+    val currentRingSecondStyle by rememberUpdatedState(settings.ringSecondStyle)
+    val shouldRunAnimationLoop = (!isMiniPreview || animateMiniRingSeconds) && isBoardActive
+
+    if (shouldRunAnimationLoop) {
+        LaunchedEffect(isMiniPreview, animateMiniRingSeconds, isBoardActive, settings.ringSecondStyle) {
             val ambientPeriodMs =
                 BoardMotionConfig.scaledMs(BoardMotionConfig.AMBIENT_LOOP_DURATION_MS).coerceAtLeast(1)
             val pulseHalfPeriodMs =
@@ -389,34 +429,63 @@ fun ChargingBoardContent(
             val startNanos = System.nanoTime()
 
             while (true) {
-                val animatingBackdrop = isEntryRunning || hasAnimatedBackdrop
-                val pulsingRing = shouldPulseRing
-                if (animatingBackdrop || pulsingRing) {
-                    val activeMs = (System.nanoTime() - startNanos) / 1_000_000L
-                    if (animatingBackdrop) {
-                        val phaseMs = activeMs + startOffsetMs
-                        ambientPhaseState.floatValue =
-                            (phaseMs % ambientPeriodMs).toFloat() / ambientPeriodMs.toFloat()
-                    }
-                    ringPulseState.floatValue = if (pulsingRing) {
-                        0.90f + 0.10f * cos(PI * activeMs.toDouble() / pulseHalfPeriodMs).toFloat()
-                    } else {
-                        1.0f
+                val animatingBackdrop = !isMiniPreview && (isEntryRunning || hasAnimatedBackdrop)
+                val pulsingRing = !isMiniPreview && shouldPulseRing
+                val secondStyle = currentRingSecondStyle
+                val nowWallMs = System.currentTimeMillis()
+                val activeMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+                activeLiveWallMsState.longValue = nowWallMs
+
+                if (animatingBackdrop) {
+                    val phaseMs = activeMs + startOffsetMs
+                    ambientPhaseState.floatValue =
+                        (phaseMs % ambientPeriodMs).toFloat() / ambientPeriodMs.toFloat()
+                }
+                ringPulseState.floatValue = if (pulsingRing) {
+                    0.90f + 0.10f * cos(PI * activeMs.toDouble() / pulseHalfPeriodMs).toFloat()
+                } else {
+                    1.0f
+                }
+
+                val delayMs = when {
+                    !isMiniPreview && isEntryRunning -> {
+                        (1000L / BoardMotionConfig.ENTRY_TARGET_FPS).coerceAtLeast(16L)
                     }
 
-                    val targetFps = when {
-                        isEntryRunning -> BoardMotionConfig.ENTRY_TARGET_FPS
-                        hasAnimatedBackdrop -> BoardMotionConfig.IDLE_BACKGROUND_FPS
-                        else -> BoardMotionConfig.IDLE_PULSE_ONLY_FPS
+                    secondStyle == RingSecondStyle.SWEEP -> {
+                        val targetFps = if (animatingBackdrop) {
+                            BoardMotionConfig.IDLE_BACKGROUND_FPS
+                        } else {
+                            BoardMotionConfig.IDLE_SECOND_HAND_FPS
+                        }
+                        (1000L / targetFps.coerceAtLeast(1)).coerceAtLeast(16L)
                     }
-                    val frameDelayMs = (1000L / targetFps.coerceAtLeast(1)).coerceAtLeast(16L)
-                    delay(frameDelayMs)
-                } else {
-                    if (ringPulseState.floatValue != 1.0f) {
-                        ringPulseState.floatValue = 1.0f
+
+                    else -> {
+                        // TICKING: 60fps during the 220ms mechanical tick swing, then low-power wait to next second (+2ms buffer)
+                        val millisInSecond = Math.floorMod(nowWallMs, 1000L)
+                        val msToNextSecond = (1000L - millisInSecond) + 2L
+                        val inActiveTick = millisInSecond < BoardMotionConfig.RING_TICK_DURATION_MS &&
+                            (!currentPlayEntryAnimation || nowWallMs >= currentFirstLiveTickWallMs)
+                        when {
+                            inActiveTick -> (1000L / BoardMotionConfig.ENTRY_TARGET_FPS).coerceAtLeast(16L)
+
+                            animatingBackdrop -> minOf(
+                                (1000L / BoardMotionConfig.IDLE_BACKGROUND_FPS).coerceAtLeast(16L),
+                                msToNextSecond,
+                            )
+
+                            pulsingRing -> minOf(
+                                (1000L / BoardMotionConfig.IDLE_PULSE_ONLY_FPS).coerceAtLeast(16L),
+                                msToNextSecond,
+                            )
+
+                            else -> msToNextSecond
+                        }
                     }
-                    delay(1000L)
                 }
+                delay(delayMs)
             }
         }
     }
@@ -468,6 +537,63 @@ fun ChargingBoardContent(
                 isDay = effectiveWeather.isDay && timeOfDay != TimeOfDayPeriod.NIGHT,
                 batteryLevel = battery.level,
                 ringAlphaProvider = { ringPulseState.floatValue },
+                ringStartAngleProvider = {
+                    val isStaticInspection = isInspectionMode &&
+                        !playEntryAnimation &&
+                        !animateMiniRingSeconds &&
+                        liveWallMsState.longValue == entryStartWallMs
+                    when {
+                        isMiniPreview && !animateMiniRingSeconds -> {
+                            secondHandStartAngleDegrees(
+                                epochMillis = miniPreviewNowMs,
+                                style = settings.ringSecondStyle,
+                                animateTickTransition = false,
+                            )
+                        }
+
+                        isStaticInspection -> {
+                            secondHandStartAngleDegrees(
+                                epochMillis = liveWallMsState.longValue,
+                                style = settings.ringSecondStyle,
+                                animateTickTransition = false,
+                            )
+                        }
+
+                        playEntryAnimation && settings.ringSecondStyle == RingSecondStyle.TICKING -> {
+                            val liveMs = liveWallMsState.longValue
+                            if (liveMs < firstLiveTickWallMs) {
+                                secondHandStartAngleDegrees(
+                                    epochMillis = ringEntryAnchorWallMs,
+                                    style = RingSecondStyle.TICKING,
+                                    animateTickTransition = false,
+                                )
+                            } else {
+                                secondHandStartAngleDegrees(
+                                    epochMillis = liveMs,
+                                    style = RingSecondStyle.TICKING,
+                                    animateTickTransition = true,
+                                )
+                            }
+                        }
+
+                        playEntryAnimation -> {
+                            secondHandStartAngleDegrees(
+                                epochMillis = maxOf(liveWallMsState.longValue, ringEntryAnchorWallMs),
+                                style = settings.ringSecondStyle,
+                                animateTickTransition = false,
+                            )
+                        }
+
+                        else -> {
+                            secondHandStartAngleDegrees(
+                                epochMillis = liveWallMsState.longValue,
+                                style = settings.ringSecondStyle,
+                                animateTickTransition = true,
+                            )
+                        }
+                    }
+                },
+                ringIndicatorStyle = settings.ringIndicatorStyle,
                 bgAlpha = bgProgress,
                 ringTrackAlpha = ringTrackProgress,
                 ringSweepProgress = ringSweepProgress,
@@ -545,6 +671,39 @@ fun ChargingBoardContent(
             }
         }
     }
+}
+
+private val RING_START_DOT_COLOR = Color(0xFFFF3B30)
+private val RING_TICK_EASING = CubicBezierEasing(0.20f, 1.40f, 0.32f, 1.0f)
+
+private fun secondHandStartAngleDegrees(
+    epochMillis: Long,
+    style: RingSecondStyle,
+    animateTickTransition: Boolean = true,
+): Float {
+    val millisInMinute = Math.floorMod(epochMillis, 60_000L)
+    val seconds = when (style) {
+        RingSecondStyle.TICKING -> {
+            val currentSecond = (millisInMinute / 1000L).toFloat()
+            if (!animateTickTransition) {
+                currentSecond
+            } else {
+                val millisInSecond = (millisInMinute % 1000L).toInt()
+                val durationMs = BoardMotionConfig.RING_TICK_DURATION_MS
+                if (millisInSecond < durationMs) {
+                    val fraction = RING_TICK_EASING.transform(
+                        millisInSecond.toFloat() / durationMs.toFloat(),
+                    )
+                    (currentSecond - 1f) + fraction
+                } else {
+                    currentSecond
+                }
+            }
+        }
+
+        RingSecondStyle.SWEEP -> millisInMinute / 1000f
+    }
+    return -90f + seconds * 6f
 }
 
 // Static primitive coordinate tables to avoid per-frame allocations inside Canvas draw loops
@@ -723,6 +882,8 @@ private fun BoardBackdropAndRingCanvas(
     isDay: Boolean,
     batteryLevel: Int,
     ringAlphaProvider: () -> Float,
+    ringStartAngleProvider: () -> Float,
+    ringIndicatorStyle: RingIndicatorStyle,
     bgAlpha: Float,
     ringTrackAlpha: Float,
     ringSweepProgress: Float,
@@ -731,6 +892,7 @@ private fun BoardBackdropAndRingCanvas(
     ringStroke: Dp,
 ) {
     val brushCache = remember { BackdropBrushCache() }
+    val pointerPath = remember { Path() }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         drawRect(color = palette.background)
@@ -800,13 +962,15 @@ private fun BoardBackdropAndRingCanvas(
             style = Stroke(width = strokePx),
         )
 
-        val fullSweep = (360f * (batteryLevel.coerceIn(0, 100) / 100f))
-            .coerceAtLeast(if (batteryLevel > 0) 3f else 0f)
+        val clampedLevel = batteryLevel.coerceIn(0, 100)
+        val fullSweep = (360f * (clampedLevel / 100f))
+            .coerceAtLeast(if (clampedLevel > 0) 3f else 0f)
         val animatedSweep = fullSweep * ringSweepProgress.coerceIn(0f, 1f)
         if (animatedSweep > 0.5f) {
+            val startAngle = ringStartAngleProvider()
             drawArc(
                 color = palette.ringGlow.copy(alpha = 0.32f * ringAlpha),
-                startAngle = -90f,
+                startAngle = startAngle,
                 sweepAngle = animatedSweep,
                 useCenter = false,
                 topLeft = arcTopLeft,
@@ -816,7 +980,7 @@ private fun BoardBackdropAndRingCanvas(
 
             drawArc(
                 color = palette.ringActive.copy(alpha = ringAlpha),
-                startAngle = -90f,
+                startAngle = startAngle,
                 sweepAngle = animatedSweep,
                 useCenter = false,
                 topLeft = arcTopLeft,
@@ -824,20 +988,147 @@ private fun BoardBackdropAndRingCanvas(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
 
-            // Leading spark dot on the charging arc tip
-            val tipAngleRad = (-90.0 + animatedSweep) * (PI / 180.0)
             val ringRadius = (size.minDimension - insetPx * 2f) / 2f
-            val tipCenter = Offset(
-                x = size.width / 2f + cos(tipAngleRad).toFloat() * ringRadius,
-                y = size.height / 2f + sin(tipAngleRad).toFloat() * ringRadius,
+            val dotRadius = strokePx * 0.42f
+            val startAngleRad = startAngle * (PI / 180.0)
+            val startCenter = Offset(
+                x = size.width / 2f + cos(startAngleRad).toFloat() * ringRadius,
+                y = size.height / 2f + sin(startAngleRad).toFloat() * ringRadius,
             )
-            drawCircle(
-                color = palette.clockPrimary.copy(alpha = 0.85f * ringAlpha),
-                radius = strokePx * 0.42f,
-                center = tipCenter,
-            )
+            val isEndpointsOverlapping = clampedLevel >= 100 && animatedSweep >= 359f
+
+            if (isEndpointsOverlapping) {
+                // Full battery overlap on the second hand position: match percentage text accent color
+                when (ringIndicatorStyle) {
+                    RingIndicatorStyle.DOT -> {
+                        drawCircle(
+                            color = palette.chargingAccent.copy(alpha = ringAlpha),
+                            radius = dotRadius,
+                            center = startCenter,
+                        )
+                    }
+
+                    RingIndicatorStyle.POINTER -> {
+                        drawCompassHalfPointer(
+                            pointerPath = pointerPath,
+                            anchorCenter = startCenter,
+                            angleRad = startAngleRad,
+                            strokePx = strokePx,
+                            color = palette.chargingAccent,
+                            alpha = ringAlpha,
+                        )
+                    }
+                }
+            } else {
+                // Start indicator following the current second
+                when (ringIndicatorStyle) {
+                    RingIndicatorStyle.DOT -> {
+                        drawCircle(
+                            color = RING_START_DOT_COLOR.copy(alpha = 0.92f * ringAlpha),
+                            radius = dotRadius,
+                            center = startCenter,
+                        )
+                    }
+
+                    RingIndicatorStyle.POINTER -> {
+                        drawCompassHalfPointer(
+                            pointerPath = pointerPath,
+                            anchorCenter = startCenter,
+                            angleRad = startAngleRad,
+                            strokePx = strokePx,
+                            color = RING_START_DOT_COLOR,
+                            alpha = 0.96f * ringAlpha,
+                        )
+                    }
+                }
+
+                // Leading spark dot on the charging arc tip (white)
+                val tipAngleRad = (startAngle + animatedSweep) * (PI / 180.0)
+                val tipCenter = Offset(
+                    x = size.width / 2f + cos(tipAngleRad).toFloat() * ringRadius,
+                    y = size.height / 2f + sin(tipAngleRad).toFloat() * ringRadius,
+                )
+                drawCircle(
+                    color = palette.clockPrimary.copy(alpha = 0.85f * ringAlpha),
+                    radius = dotRadius,
+                    center = tipCenter,
+                )
+            }
         }
     }
+}
+
+private fun DrawScope.drawCompassHalfPointer(
+    pointerPath: Path,
+    anchorCenter: Offset,
+    angleRad: Double,
+    strokePx: Float,
+    color: Color,
+    alpha: Float,
+) {
+    val radialX = cos(angleRad).toFloat()
+    val radialY = sin(angleRad).toFloat()
+    val tangentX = -radialY
+    val tangentY = radialX
+
+    val totalLength = strokePx * 2.50f
+    val tipExtent = strokePx * 1.10f
+    val wingExtent = totalLength - tipExtent
+    val notchExtent = wingExtent - totalLength * 0.20f
+    val halfBaseWidth = totalLength * 0.45f
+
+    val tipX = anchorCenter.x + radialX * tipExtent
+    val tipY = anchorCenter.y + radialY * tipExtent
+    val wingBaseMidX = anchorCenter.x - radialX * wingExtent
+    val wingBaseMidY = anchorCenter.y - radialY * wingExtent
+    val leftWingX = wingBaseMidX - tangentX * halfBaseWidth
+    val leftWingY = wingBaseMidY - tangentY * halfBaseWidth
+    val rightWingX = wingBaseMidX + tangentX * halfBaseWidth
+    val rightWingY = wingBaseMidY + tangentY * halfBaseWidth
+    val notchX = anchorCenter.x - radialX * notchExtent
+    val notchY = anchorCenter.y - radialY * notchExtent
+
+    val holeRadialOffset = tipExtent - totalLength * 0.55f
+    val holeCenter = Offset(
+        x = anchorCenter.x + radialX * holeRadialOffset,
+        y = anchorCenter.y + radialY * holeRadialOffset,
+    )
+    val holeRadius = totalLength * 0.12f
+
+    // Subtle luminous highlight glow behind the pointer
+    drawCircle(
+        color = color.copy(alpha = 0.22f * alpha),
+        radius = strokePx * 1.45f,
+        center = holeCenter,
+    )
+
+    pointerPath.rewind()
+    pointerPath.moveTo(tipX, tipY)
+    pointerPath.lineTo(leftWingX, leftWingY)
+    pointerPath.lineTo(notchX, notchY)
+    pointerPath.lineTo(rightWingX, rightWingY)
+    pointerPath.close()
+
+    // Thin dark separation rim so the silhouette pops cleanly on any ring color
+    drawPath(
+        path = pointerPath,
+        color = Color.Black.copy(alpha = 0.55f * alpha),
+        style = Stroke(width = strokePx * 0.22f, join = StrokeJoin.Round),
+    )
+
+    // Clean flat solid chevron-dart fill matching the reference image
+    drawPath(
+        path = pointerPath,
+        color = color.copy(alpha = alpha),
+    )
+
+    // Center circular pivot hole (white on colored pointers, dark on pure-white mono)
+    val holeColor = if (color.luminance() > 0.88f) Color(0xFF111318) else Color.White
+    drawCircle(
+        color = holeColor.copy(alpha = 0.96f * alpha),
+        radius = holeRadius,
+        center = holeCenter,
+    )
 }
 
 private fun DrawScope.drawCelestialLayer(
@@ -1246,8 +1537,8 @@ private fun formatRemainingMinutes(minutes: Int): String {
     }
 }
 
-private fun previewDateTime(hour: Int, minute: Int): ZonedDateTime =
-    ZonedDateTime.of(2026, 12, 7, hour, minute, 0, 0, ZoneId.systemDefault())
+private fun previewDateTime(hour: Int, minute: Int, second: Int = 0): ZonedDateTime =
+    ZonedDateTime.of(2026, 12, 7, hour, minute, second, 0, ZoneId.systemDefault())
 
 @Preview(
     name = "完整入场动画（点交互/动画预览，轻触重播）",
@@ -1500,6 +1791,55 @@ private fun PreviewBoardWinterSnow() {
             battery = BatteryInfo(level = 45, isCharging = true),
             liveWeather = WeatherInfo(),
             now = previewDateTime(hour = 9, minute = 15),
+            burnInStep = 0,
+            isMiniPreview = false,
+            playEntryAnimation = false,
+        )
+    }
+}
+
+@Preview(
+    name = "静态 · 午后多云 · 满电重合绿点",
+    device = WearDevices.LARGE_ROUND,
+    showSystemUi = true,
+)
+@Composable
+private fun PreviewBoardFullBattery() {
+    ChargingAODTheme {
+        ChargingBoardContent(
+            settings = BoardSettings(
+                clockStyle = ClockStyle.SAMSUNG_BOLD,
+                colorTheme = ColorTheme.DYNAMIC_ATMOSPHERE,
+                atmospherePreviewMode = AtmospherePreviewMode.DAY_CLOUDY,
+            ),
+            battery = BatteryInfo(level = 100, isCharging = true, isFull = true),
+            liveWeather = WeatherInfo(),
+            now = previewDateTime(hour = 14, minute = 0, second = 15),
+            burnInStep = 0,
+            isMiniPreview = false,
+            playEntryAnimation = false,
+        )
+    }
+}
+
+@Preview(
+    name = "静态 · 深夜细雨 · 指针样式",
+    device = WearDevices.LARGE_ROUND,
+    showSystemUi = true,
+)
+@Composable
+private fun PreviewBoardPointerStyle() {
+    ChargingAODTheme {
+        ChargingBoardContent(
+            settings = BoardSettings(
+                clockStyle = ClockStyle.SAMSUNG_BOLD,
+                colorTheme = ColorTheme.DYNAMIC_ATMOSPHERE,
+                ringIndicatorStyle = RingIndicatorStyle.POINTER,
+                atmospherePreviewMode = AtmospherePreviewMode.NIGHT_RAIN,
+            ),
+            battery = BatteryInfo(level = 78, isCharging = true, isFull = false),
+            liveWeather = WeatherInfo(),
+            now = previewDateTime(hour = 23, minute = 12, second = 10),
             burnInStep = 0,
             isMiniPreview = false,
             playEntryAnimation = false,

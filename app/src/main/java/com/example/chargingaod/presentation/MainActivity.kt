@@ -79,6 +79,8 @@ import com.example.chargingaod.model.BoardSettings
 import com.example.chargingaod.model.ClockStyle
 import com.example.chargingaod.model.ColorTheme
 import com.example.chargingaod.model.PresetCity
+import com.example.chargingaod.model.RingIndicatorStyle
+import com.example.chargingaod.model.RingSecondStyle
 import com.example.chargingaod.model.WeatherCondition
 import com.example.chargingaod.model.WeatherInfo
 import com.example.chargingaod.presentation.board.ChargingBoardActivity
@@ -94,6 +96,8 @@ private enum class ConfigScreen {
     HOME,
     STYLE_PICKER,
     THEME_PICKER,
+    RING_SECOND_PICKER,
+    RING_INDICATOR_PICKER,
     ATMOSPHERE_PREVIEW,
     CITY_PICKER,
     PERMISSIONS,
@@ -205,6 +209,8 @@ private fun ChargingConfigApp(isStarted: Boolean = true) {
                 },
                 onOpenStylePicker = { currentScreen = ConfigScreen.STYLE_PICKER },
                 onOpenThemePicker = { currentScreen = ConfigScreen.THEME_PICKER },
+                onOpenRingSecondPicker = { currentScreen = ConfigScreen.RING_SECOND_PICKER },
+                onOpenRingIndicatorPicker = { currentScreen = ConfigScreen.RING_INDICATOR_PICKER },
                 onOpenAtmospherePreview = { currentScreen = ConfigScreen.ATMOSPHERE_PREVIEW },
                 onToggleBurnIn = { enabled ->
                     SettingsRepository.update(context) { it.copy(burnInProtection = enabled) }
@@ -244,6 +250,30 @@ private fun ChargingConfigApp(isStarted: Boolean = true) {
                 now = now,
                 onSelectTheme = { theme ->
                     SettingsRepository.update(context) { it.copy(colorTheme = theme) }
+                },
+                onBack = { currentScreen = ConfigScreen.HOME },
+            )
+
+            ConfigScreen.RING_SECOND_PICKER -> RingSecondStylePickerScreen(
+                settings = settings,
+                weather = weather,
+                battery = battery,
+                now = now,
+                isActive = isStarted,
+                onSelectStyle = { style ->
+                    SettingsRepository.update(context) { it.copy(ringSecondStyle = style) }
+                },
+                onBack = { currentScreen = ConfigScreen.HOME },
+            )
+
+            ConfigScreen.RING_INDICATOR_PICKER -> RingIndicatorStylePickerScreen(
+                settings = settings,
+                weather = weather,
+                battery = battery,
+                now = now,
+                isActive = isStarted,
+                onSelectStyle = { style ->
+                    SettingsRepository.update(context) { it.copy(ringIndicatorStyle = style) }
                 },
                 onBack = { currentScreen = ConfigScreen.HOME },
             )
@@ -330,6 +360,8 @@ private fun HomeConfigScreen(
     onLaunchFullPreview: () -> Unit,
     onOpenStylePicker: () -> Unit,
     onOpenThemePicker: () -> Unit,
+    onOpenRingSecondPicker: () -> Unit,
+    onOpenRingIndicatorPicker: () -> Unit,
     onOpenAtmospherePreview: () -> Unit,
     onToggleBurnIn: (Boolean) -> Unit,
     onToggle24Hour: (Boolean) -> Unit,
@@ -413,6 +445,26 @@ private fun HomeConfigScreen(
                     spec = spec,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     onClick = onOpenThemePicker,
+                )
+            }
+
+            item {
+                SettingItemButton(
+                    title = "电量环秒针风格",
+                    subtitle = settings.ringSecondStyle.displayName,
+                    spec = spec,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    onClick = onOpenRingSecondPicker,
+                )
+            }
+
+            item {
+                SettingItemButton(
+                    title = "电量环指针样式",
+                    subtitle = settings.ringIndicatorStyle.displayName,
+                    spec = spec,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    onClick = onOpenRingIndicatorPicker,
                 )
             }
 
@@ -656,6 +708,148 @@ private fun ThemePickerScreen(
                     spec = spec,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     onClick = { onSelectTheme(theme) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RingSecondStylePickerScreen(
+    settings: BoardSettings,
+    weather: WeatherInfo,
+    battery: BatteryInfo,
+    now: ZonedDateTime,
+    isActive: Boolean,
+    onSelectStyle: (RingSecondStyle) -> Unit,
+    onBack: () -> Unit,
+) {
+    val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
+
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(onClick = onBack) { Text("返回") }
+        },
+    ) { contentPadding ->
+        TransformingLazyColumn(contentPadding = contentPadding, state = listState) {
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) {
+                    Text("选择秒针风格")
+                }
+            }
+
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(124.dp)
+                            .clip(CircleShape)
+                            .border(1.5.dp, Color(0xFF2B3545), CircleShape),
+                    ) {
+                        ChargingBoardContent(
+                            settings = settings,
+                            battery = battery,
+                            liveWeather = weather,
+                            now = now,
+                            burnInStep = 0,
+                            isMiniPreview = true,
+                            isPreviewMode = true,
+                            isBoardActive = isActive,
+                            animateMiniRingSeconds = true,
+                        )
+                    }
+                }
+            }
+
+            items(RingSecondStyle.entries.size) { index ->
+                val style = RingSecondStyle.entries[index]
+                val selected = style == settings.ringSecondStyle
+                SelectableOptionButton(
+                    title = style.displayName,
+                    subtitle = style.description,
+                    selected = selected,
+                    spec = spec,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    onClick = { onSelectStyle(style) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RingIndicatorStylePickerScreen(
+    settings: BoardSettings,
+    weather: WeatherInfo,
+    battery: BatteryInfo,
+    now: ZonedDateTime,
+    isActive: Boolean,
+    onSelectStyle: (RingIndicatorStyle) -> Unit,
+    onBack: () -> Unit,
+) {
+    val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
+
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(onClick = onBack) { Text("返回") }
+        },
+    ) { contentPadding ->
+        TransformingLazyColumn(contentPadding = contentPadding, state = listState) {
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) {
+                    Text("选择指针样式")
+                }
+            }
+
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(124.dp)
+                            .clip(CircleShape)
+                            .border(1.5.dp, Color(0xFF2B3545), CircleShape),
+                    ) {
+                        ChargingBoardContent(
+                            settings = settings,
+                            battery = battery,
+                            liveWeather = weather,
+                            now = now,
+                            burnInStep = 0,
+                            isMiniPreview = true,
+                            isPreviewMode = true,
+                            isBoardActive = isActive,
+                            animateMiniRingSeconds = true,
+                        )
+                    }
+                }
+            }
+
+            items(RingIndicatorStyle.entries.size) { index ->
+                val style = RingIndicatorStyle.entries[index]
+                val selected = style == settings.ringIndicatorStyle
+                SelectableOptionButton(
+                    title = style.displayName,
+                    subtitle = style.description,
+                    selected = selected,
+                    spec = spec,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    onClick = { onSelectStyle(style) },
                 )
             }
         }
@@ -1049,6 +1243,8 @@ private fun HomeConfigPreview() {
                 onLaunchFullPreview = {},
                 onOpenStylePicker = {},
                 onOpenThemePicker = {},
+                onOpenRingSecondPicker = {},
+                onOpenRingIndicatorPicker = {},
                 onOpenAtmospherePreview = {},
                 onToggleBurnIn = {},
                 onToggle24Hour = {},
